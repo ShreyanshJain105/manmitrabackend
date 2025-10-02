@@ -402,6 +402,220 @@
 //   console.log(`🚀 AI Voice Bot running at http://localhost:${port}`);
 //   console.log(`📊 Frontend API endpoints available at /api/*`);
 // });
+//
+
+
+
+
+// require('dotenv').config();
+
+// const express = require('express');
+// const bodyParser = require('body-parser');
+// const cors = require('cors');
+// const mongoose = require('mongoose');
+// const { GoogleGenerativeAI } = require('@google/generative-ai');
+// const axios = require('axios');
+// const fs = require('fs');
+// const path = require('path');
+// const twilio = require('twilio');
+
+// const app = express();
+// const port = 3002;
+
+// // Middleware
+// app.use(bodyParser.urlencoded({ extended: false }));
+// app.use(bodyParser.json());
+// app.use(cors());
+
+// // Serve audio files
+// app.use('/audio', express.static(path.join(__dirname, 'audio')));
+// const audioDir = path.join(__dirname, 'audio');
+// if (!fs.existsSync(audioDir)) fs.mkdirSync(audioDir);
+
+// // MongoDB Connection
+// mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/mentalhealth', {
+//   useNewUrlParser: true,
+//   useUnifiedTopology: true,
+// });
+// const db = mongoose.connection;
+// db.on('error', console.error.bind(console, '❌ MongoDB connection error:'));
+// db.once('open', () => console.log('✅ Connected to MongoDB'));
+
+// // Schemas
+// const MessageSchema = new mongoose.Schema({
+//   sessionId: { type: String, required: true },
+//   role: { type: String, enum: ['user', 'assistant'], required: true },
+//   content: { type: String, required: true },
+//   timestamp: { type: Date, default: Date.now },
+//   phoneNumber: String,
+//   callSid: String
+// });
+// const SessionSchema = new mongoose.Schema({
+//   sessionId: { type: String, required: true, unique: true },
+//   phoneNumber: String,
+//   callSid: String,
+//   startTime: { type: Date, default: Date.now },
+//   lastActivity: { type: Date, default: Date.now },
+//   messageCount: { type: Number, default: 0 },
+//   isActive: { type: Boolean, default: true }
+// });
+// const Message = mongoose.model('Message', MessageSchema);
+// const Session = mongoose.model('Session', SessionSchema);
+
+// // AI & Services
+// const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+// const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash-lite' });
+// const twilioClient = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
+// const Ngrok_host = process.env.NGROK_HOST;
+// const TWILIO_FROM_NUMBER = process.env.TWILIO_FROM_NUMBER;
+// const elevenApiKey = process.env.ELEVENLABS_API_KEY;
+// const voiceId = process.env.ELEVENLABS_VOICE_ID || 'RABOvaPec1ymXz02oDQi';
+
+// // Helpers
+// function validatePhoneNumber(phoneNumber) {
+//   return /^\+[1-9]\d{1,14}$/.test(phoneNumber);
+// }
+// async function getOrCreateSession(sessionId, phoneNumber = null, callSid = null) {
+//   let session = await Session.findOne({ sessionId });
+//   if (!session) {
+//     session = new Session({ sessionId, phoneNumber, callSid });
+//     await session.save();
+//   } else {
+//     session.lastActivity = new Date();
+//     if (phoneNumber) session.phoneNumber = phoneNumber;
+//     if (callSid) session.callSid = callSid;
+//     await session.save();
+//   }
+//   return session;
+// }
+// async function saveMessage(sessionId, role, content, phoneNumber = null, callSid = null) {
+//   const msg = new Message({ sessionId, role, content, phoneNumber, callSid });
+//   await msg.save();
+//   await Session.updateOne({ sessionId }, { $inc: { messageCount: 1 }, $set: { lastActivity: new Date() } });
+//   return msg;
+// }
+// async function getConversationHistory(sessionId, limit = 10) {
+//   const msgs = await Message.find({ sessionId }).sort({ timestamp: -1 }).limit(limit).lean();
+//   return msgs.reverse();
+// }
+// async function generateAIResponse(history, userMsg) {
+//   try {
+//     const prompt = history.map(m => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`).join('\n');
+//     const finalPrompt = `You are a helpful Hinglish-speaking Psychological Mental Health Assistant.
+// Conversation so far:
+// ${prompt}
+// User: ${userMsg}
+
+// A:`;
+//     const result = await model.generateContent(finalPrompt);
+//     return result.response.text().trim();
+//   } catch (err) {
+//     console.error('AI Error:', err);
+//     return 'Sorry, abhi thoda issue ho raha hai. Kripya dobara try kariye.';
+//   }
+// }
+
+// // API Routes
+// app.post('/api/chat', async (req, res) => {
+//   try {
+//     const { message, sessionId } = req.body;
+//     if (!message || !sessionId) return res.status(400).json({ success: false, error: 'Message and sessionId required' });
+//     await getOrCreateSession(sessionId);
+//     await saveMessage(sessionId, 'user', message);
+//     const history = await getConversationHistory(sessionId);
+//     const reply = await generateAIResponse(history, message);
+//     await saveMessage(sessionId, 'assistant', reply);
+//     res.json({ success: true, reply, sessionId });
+//   } catch (err) {
+//     console.error('Chat Error:', err);
+//     res.status(500).json({ success: false, error: 'Internal error' });
+//   }
+// });
+// app.get('/api/stats', async (req, res) => {
+//   try {
+//     const totalSessions = await Session.countDocuments();
+//     const totalMessages = await Message.countDocuments();
+//     const activeSessions = await Session.countDocuments({ lastActivity: { $gte: new Date(Date.now() - 24*60*60*1000) }});
+//     res.json({ success: true, totalSessions, totalMessages, activeSessions });
+//   } catch (err) {
+//     res.status(500).json({ success: false, error: 'Stats fetch failed' });
+//   }
+// });
+// app.post('/api/call', async (req, res) => {
+//   try {
+//     const { phoneNumber } = req.body;
+//     if (!phoneNumber || !validatePhoneNumber(phoneNumber)) return res.status(400).json({ success: false, error: 'Invalid phone number' });
+//     const call = await twilioClient.calls.create({ url: `${Ngrok_host}/voice`, to: phoneNumber, from: TWILIO_FROM_NUMBER });
+//     res.json({ success: true, callSid: call.sid, phoneNumber, message: 'Call initiated' });
+//   } catch (err) {
+//     console.error('Call Error:', err);
+//     res.status(500).json({ success: false, error: 'Call failed' });
+//   }
+// });
+
+// // Twilio Voice Routes
+// app.post('/voice', async (req, res) => {
+//   const callSid = req.body.CallSid;
+//   const phoneNumber = req.body.From;
+//   await getOrCreateSession(callSid, phoneNumber, callSid);
+//   const twiml = `
+//     <Response>
+//       <Play>${Ngrok_host}/audio/welcome.mp3</Play>
+//       <Gather input="speech" speechTimeout="auto" action="/process" method="POST" />
+//       <Play>${Ngrok_host}/audio/relisten.mp3</Play>
+//       <Gather input="speech" speechTimeout="auto" action="/process" method="POST" />
+//       <Play>${Ngrok_host}/audio/sorry.mp3</Play>
+//     </Response>`;
+//   res.type('text/xml').send(twiml);
+// });
+// app.post('/continue', (req, res) => {
+//   const twiml = `
+//     <Response>
+//       <Gather input="speech" speechTimeout="auto" action="/process" method="POST" />
+//       <Play>${Ngrok_host}/audio/relisten.mp3</Play>
+//       <Gather input="speech" speechTimeout="auto" action="/process" method="POST" />
+//       <Play>${Ngrok_host}/audio/sorry.mp3</Play>
+//     </Response>`;
+//   res.type('text/xml').send(twiml);
+// });
+// app.post('/process', async (req, res) => {
+//   const speech = req.body.SpeechResult;
+//   const phoneNumber = req.body.From;
+//   const callSid = req.body.CallSid;
+//   if (!speech || !speech.trim()) {
+//     return res.type('text/xml').send(`<Response><Play>${Ngrok_host}/audio/relisten.mp3</Play><Redirect>/continue</Redirect></Response>`);
+//   }
+//   try {
+//     await getOrCreateSession(callSid, phoneNumber, callSid);
+//     await saveMessage(callSid, 'user', speech, phoneNumber, callSid);
+//     const history = await getConversationHistory(callSid);
+//     const reply = await generateAIResponse(history, speech);
+//     await saveMessage(callSid, 'assistant', reply, phoneNumber, callSid);
+//     const audioPath = path.join(audioDir, `reply_${callSid}_${Date.now()}.mp3`);
+//     const ttsRes = await axios.post(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
+//       text: reply, model_id: 'eleven_multilingual_v2', voice_settings: { stability: 0.4, similarity_boost: 0.6 }
+//     }, { headers: { 'xi-api-key': elevenApiKey, 'Content-Type': 'application/json' }, responseType: 'stream' });
+//     const writer = fs.createWriteStream(audioPath);
+//     await new Promise((resv, rej) => { ttsRes.data.pipe(writer); writer.on('finish', resv); writer.on('error', rej); });
+//     const twiml = `
+//       <Response>
+//         <Play>${Ngrok_host}/audio/${path.basename(audioPath)}</Play>
+//         <Redirect>/continue</Redirect>
+//       </Response>`;
+//     res.type('text/xml').send(twiml);
+//     setTimeout(() => { if (fs.existsSync(audioPath)) fs.unlinkSync(audioPath); }, 5*60*1000);
+//   } catch (err) {
+//     console.error('Process Error:', err);
+//     res.type('text/xml').send(`<Response><Play>${Ngrok_host}/audio/sorry.mp3</Play></Response>`);
+//   }
+// });
+
+// // Health check
+// app.get('/health', (req, res) => res.json({ success: true, message: 'Server running', time: new Date().toISOString() }));
+
+// // Start
+// app.listen(port, () => console.log(`🚀 Server running at http://localhost:${port}`));
+
 
 require('dotenv').config();
 
@@ -416,19 +630,25 @@ const path = require('path');
 const twilio = require('twilio');
 
 const app = express();
-const port = 3002;
+const port = process.env.PORT || 3002;
 
-// Middleware
+// ===== Middleware =====
 app.use(bodyParser.urlencoded({ extended: false }));
 app.use(bodyParser.json());
-app.use(cors());
 
-// Serve audio files
+// ⚡ Restrict CORS to your Vercel frontend
+app.use(cors({
+  origin: ["http://localhost:3000"], // ⬅️ replace with your actual Vercel domain
+  methods: ["GET", "POST", "PUT", "DELETE"],
+  credentials: true,
+}));
+
+// ===== Static Files =====
 app.use('/audio', express.static(path.join(__dirname, 'audio')));
 const audioDir = path.join(__dirname, 'audio');
 if (!fs.existsSync(audioDir)) fs.mkdirSync(audioDir);
 
-// MongoDB Connection
+// ===== MongoDB Connection =====
 mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/mentalhealth', {
   useNewUrlParser: true,
   useUnifiedTopology: true,
@@ -437,7 +657,7 @@ const db = mongoose.connection;
 db.on('error', console.error.bind(console, '❌ MongoDB connection error:'));
 db.once('open', () => console.log('✅ Connected to MongoDB'));
 
-// Schemas
+// ===== Schemas =====
 const MessageSchema = new mongoose.Schema({
   sessionId: { type: String, required: true },
   role: { type: String, enum: ['user', 'assistant'], required: true },
@@ -458,16 +678,17 @@ const SessionSchema = new mongoose.Schema({
 const Message = mongoose.model('Message', MessageSchema);
 const Session = mongoose.model('Session', SessionSchema);
 
-// AI & Services
+// ===== AI & Services =====
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash-lite' });
 const twilioClient = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
-const Ngrok_host = process.env.NGROK_HOST;
+
 const TWILIO_FROM_NUMBER = process.env.TWILIO_FROM_NUMBER;
 const elevenApiKey = process.env.ELEVENLABS_API_KEY;
 const voiceId = process.env.ELEVENLABS_VOICE_ID || 'RABOvaPec1ymXz02oDQi';
+const BASE_URL = process.env.BASE_URL || `https://8a70e4c885b6.ngrok-free.app`; // set this in Render
 
-// Helpers
+// ===== Helpers =====
 function validatePhoneNumber(phoneNumber) {
   return /^\+[1-9]\d{1,14}$/.test(phoneNumber);
 }
@@ -511,7 +732,7 @@ A:`;
   }
 }
 
-// API Routes
+// ===== API Routes =====
 app.post('/api/chat', async (req, res) => {
   try {
     const { message, sessionId } = req.body;
@@ -541,26 +762,91 @@ app.post('/api/call', async (req, res) => {
   try {
     const { phoneNumber } = req.body;
     if (!phoneNumber || !validatePhoneNumber(phoneNumber)) return res.status(400).json({ success: false, error: 'Invalid phone number' });
-    const call = await twilioClient.calls.create({ url: `${Ngrok_host}/voice`, to: phoneNumber, from: TWILIO_FROM_NUMBER });
+    const call = await twilioClient.calls.create({ url: `${BASE_URL}/voice`, to: phoneNumber, from: TWILIO_FROM_NUMBER });
     res.json({ success: true, callSid: call.sid, phoneNumber, message: 'Call initiated' });
   } catch (err) {
     console.error('Call Error:', err);
-    res.status(500).json({ success: false, error: 'Call failed' });
+    // Map common Twilio errors to friendly messages
+    if (err && (err.code === 21219 || /unverified/i.test(err.message))) {
+      return res.status(400).json({
+        success: false,
+        error: 'Twilio trial accounts can only call verified numbers. Verify the destination in Twilio Console or upgrade your account.',
+        code: 21219,
+        moreInfo: 'https://www.twilio.com/docs/errors/21219'
+      });
+    }
+    const status = err && err.status ? err.status : 500;
+    res.status(status).json({ success: false, error: err?.message || 'Call failed' });
   }
 });
 
-// Twilio Voice Routes
+// ===== Session phone upsert =====
+app.post('/api/session/phone', async (req, res) => {
+  try {
+    console.log('📞 Phone update request:', { body: req.body, headers: req.headers });
+    
+    const { sessionId, phoneNumber } = req.body || {};
+    
+    if (!sessionId) {
+      console.log('❌ Missing sessionId');
+      return res.status(400).json({ success: false, error: 'sessionId is required' });
+    }
+    
+    if (!phoneNumber) {
+      console.log('❌ Missing phoneNumber');
+      return res.status(400).json({ success: false, error: 'phoneNumber is required' });
+    }
+    
+    if (!validatePhoneNumber(phoneNumber)) {
+      console.log('❌ Invalid phone number format:', phoneNumber);
+      return res.status(400).json({ success: false, error: 'Invalid phone number format' });
+    }
+
+    console.log('✅ Validating session and updating phone...');
+    
+    // Ensure session exists and update phone
+    const session = await getOrCreateSession(sessionId, phoneNumber, null);
+    session.phoneNumber = phoneNumber;
+    await session.save();
+
+    console.log('✅ Phone updated successfully:', { sessionId, phoneNumber });
+    return res.json({ success: true, sessionId, phoneNumber });
+  } catch (err) {
+    console.error('❌ Phone Update Error:', err);
+    return res.status(500).json({ 
+      success: false, 
+      error: 'Failed to update phone number',
+      details: err.message 
+    });
+  }
+});
+
+// ===== Get session phone =====
+app.get('/api/session/:sessionId', async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+    if (!sessionId) return res.status(400).json({ success: false, error: 'sessionId is required' });
+    const session = await Session.findOne({ sessionId }).lean();
+    if (!session) return res.status(404).json({ success: false, error: 'Session not found' });
+    return res.json({ success: true, sessionId, phoneNumber: session.phoneNumber || null });
+  } catch (err) {
+    console.error('❌ Get Session Error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to fetch session' });
+  }
+});
+
+// ===== Twilio Voice Routes =====
 app.post('/voice', async (req, res) => {
   const callSid = req.body.CallSid;
   const phoneNumber = req.body.From;
   await getOrCreateSession(callSid, phoneNumber, callSid);
   const twiml = `
     <Response>
-      <Play>${Ngrok_host}/audio/welcome.mp3</Play>
+      <Play>${BASE_URL}/audio/welcome.mp3</Play>
       <Gather input="speech" speechTimeout="auto" action="/process" method="POST" />
-      <Play>${Ngrok_host}/audio/relisten.mp3</Play>
+      <Play>${BASE_URL}/audio/relisten.mp3</Play>
       <Gather input="speech" speechTimeout="auto" action="/process" method="POST" />
-      <Play>${Ngrok_host}/audio/sorry.mp3</Play>
+      <Play>${BASE_URL}/audio/sorry.mp3</Play>
     </Response>`;
   res.type('text/xml').send(twiml);
 });
@@ -568,9 +854,9 @@ app.post('/continue', (req, res) => {
   const twiml = `
     <Response>
       <Gather input="speech" speechTimeout="auto" action="/process" method="POST" />
-      <Play>${Ngrok_host}/audio/relisten.mp3</Play>
+      <Play>${BASE_URL}/audio/relisten.mp3</Play>
       <Gather input="speech" speechTimeout="auto" action="/process" method="POST" />
-      <Play>${Ngrok_host}/audio/sorry.mp3</Play>
+      <Play>${BASE_URL}/audio/sorry.mp3</Play>
     </Response>`;
   res.type('text/xml').send(twiml);
 });
@@ -579,7 +865,7 @@ app.post('/process', async (req, res) => {
   const phoneNumber = req.body.From;
   const callSid = req.body.CallSid;
   if (!speech || !speech.trim()) {
-    return res.type('text/xml').send(`<Response><Play>${Ngrok_host}/audio/relisten.mp3</Play><Redirect>/continue</Redirect></Response>`);
+    return res.type('text/xml').send(`<Response><Play>${BASE_URL}/audio/relisten.mp3</Play><Redirect>/continue</Redirect></Response>`);
   }
   try {
     await getOrCreateSession(callSid, phoneNumber, callSid);
@@ -595,19 +881,25 @@ app.post('/process', async (req, res) => {
     await new Promise((resv, rej) => { ttsRes.data.pipe(writer); writer.on('finish', resv); writer.on('error', rej); });
     const twiml = `
       <Response>
-        <Play>${Ngrok_host}/audio/${path.basename(audioPath)}</Play>
+        <Play>${BASE_URL}/audio/${path.basename(audioPath)}</Play>
         <Redirect>/continue</Redirect>
       </Response>`;
     res.type('text/xml').send(twiml);
     setTimeout(() => { if (fs.existsSync(audioPath)) fs.unlinkSync(audioPath); }, 5*60*1000);
   } catch (err) {
     console.error('Process Error:', err);
-    res.type('text/xml').send(`<Response><Play>${Ngrok_host}/audio/sorry.mp3</Play></Response>`);
+    res.type('text/xml').send(`<Response><Play>${BASE_URL}/audio/sorry.mp3</Play></Response>`);
   }
 });
 
-// Health check
+// ===== Health check =====
 app.get('/health', (req, res) => res.json({ success: true, message: 'Server running', time: new Date().toISOString() }));
 
-// Start
-app.listen(port, () => console.log(`🚀 Server running at http://localhost:${port}`));
+// ===== Test endpoint for debugging =====
+app.post('/api/test', (req, res) => {
+  console.log('🧪 Test endpoint called:', req.body);
+  res.json({ success: true, received: req.body, timestamp: new Date().toISOString() });
+});
+
+// ===== Start =====
+app.listen(port, () => console.log(`🚀 Server running on port ${port}`));
