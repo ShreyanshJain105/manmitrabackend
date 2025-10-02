@@ -638,7 +638,7 @@ app.use(bodyParser.json());
 
 // ⚡ Restrict CORS to your Vercel frontend
 app.use(cors({
-  origin: ["http://localhost:3000"], // ⬅️ replace with your actual Vercel domain
+  origin: ["https://manmitrafrontend.onrender.com"], // ⬅️ replace with your actual Vercel domain
   methods: ["GET", "POST", "PUT", "DELETE"],
   credentials: true,
 }));
